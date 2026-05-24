@@ -14,6 +14,10 @@ const userSchema = new mongoose.Schema({
     password: {
         type: String,
         required: true,
+    },
+    profilePic: {
+        type: String,
+        default: 'https://i.pravatar.cc/300?img=12'
     }
 }, { timestamps: true });
 

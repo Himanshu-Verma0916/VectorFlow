@@ -6,12 +6,13 @@ const File = require("../models/fileModel");
 // const client = new OpenAi({
 //     apiKey: process.env.OPENAI_API_KEY
 // });
-const Groq= require('groq-sdk');
+const Groq = require('groq-sdk');
 const client = new Groq({
     apiKey: process.env.GROQ_API_KEY
 });
 
 const Tesseract = require("tesseract.js"); // for image text extraction
+const Chat = require("../models/chatModel");
 
 const uploadFile = async (req, res) => {
     try {
@@ -38,14 +39,25 @@ const uploadFile = async (req, res) => {
         else if (isAudio || isVideo) {
             transcript = await generateTranscript(req.file.path);
 
-            if(transcript.length > 0){
+            if (transcript.length > 0) {
                 extractedText = transcript.map(item => item.text).join(" ");
+            }else{
+                extractedText = `
+                    Audio/video uploaded successfully.
+
+                    No transcript could be generated
+                    from this file.
+                    `; 
             }
         }
         // image processing
         else if (isImage) {
             extractedText = await generateImageText(req.file.path);
         }
+
+        console.log("File Type:", req.file.mimetype);
+        console.log("Extracted Text:", extractedText);
+        console.log("Transcript:", transcript);
         //  after extracting text from file, we can generate summary using AI services like OpenAI or Groq SDK
         summary = await generateSummary(extractedText);
 
@@ -101,19 +113,19 @@ const generateTranscript = async (filepath) => {
         //     }
         // ];
         // send file to groq-sdk(instead of openai due to free tier limitations) API and get transcript with timestamps
-        const transcription= await client.audio.transcriptions.create({
+        const transcription = await client.audio.transcriptions.create({
             file: fs.createReadStream(filepath),
             model: "whisper-large-v3",
-            response_format:"verbose_json"
-            
+            response_format: "verbose_json"
+
         });
 
         // extract segments from transcript with timestamps
-        const transcript = transcription.segments.map(segment => ({
+        const transcript = transcription.segments?.map((segment) => ({
             text: segment.text,
             start: segment.start,
             end: segment.end
-        }));
+        })) || [];
 
         return transcript;
 
@@ -130,12 +142,23 @@ const generateTranscript = async (filepath) => {
 const generateImageText = async (filePath) => {
     try {
         // Placeholder for actual image captioning logic using AI services
-        const result =await Tesseract.recognize(filePath, 'eng');
-        return result.data.text;
+        const result = await Tesseract.recognize(filePath, 'eng');
+        // return result.data.text;
+        const extractedText = result.data.text.trim();
+        if (!extractedText) {
+            return `
+                Image uploaded successfully.
+
+                No readable text was detected in the image.
+                The image may contain visuals, objects, screenshots,
+                or unclear text.
+                `;
+        }
+        return extractedText;
 
     } catch (error) {
         console.log("Error generating image text:", error);
-        return "";
+        return "Unable to process image content.";
     }
 
 }
@@ -146,31 +169,57 @@ const generateSummary = async (text) => {
             return "";
         }
         // limit text size
-        const limitedText= text.substring(0,12000); // limit to 12000 characters
-        
+        const limitedText = text.substring(0, 12000); // limit to 12000 characters
+
         // send text to groq-sdk API and get summary (using a smaller model for cost efficiency, you can choose based on your needs)
         const completion = await client.chat.completions.create({
             model: "llama-3.1-8b-instant",
-            messages:[
+            messages: [
                 {
-                    role:"system",
-                    content:"Generate a concise and meaningful summary of the provided content."
+                    role: "system",
+                    content: "Generate a concise and meaningful summary of the provided content."
                 },
                 {
-                    role:"user",
-                    content:`Summarize the following text in one sentence: ${limitedText}`
+                    role: "user",
+                    content: `Summarize the following text in one sentence: ${limitedText}`
                 }
             ],
-            temperature:0.3,
+            temperature: 0.3,
         });
         return completion.choices[0].message.content; // final summary from AI model
 
-    }catch (error) {
+    } catch (error) {
         console.log("Error generating summary:", error);
         return "";
     }
 }
 
+
+// controller for getting recent uploads, file details, deleting files etc. can be implemented similarly by interacting with the File model and using AI services for any additional processing if needed.
+
+const getRecentUploads =async(req,res)=>{
+    try{
+        const uploadedFiles = await File.find({uploadedBy:req.user.id}).sort({createdAt:-1}).limit(5);
+        return res.status(200).json({success:true, files:uploadedFiles});
+
+    }catch(error){
+        console.log(error);
+        res.status(500).json({success:false, message:error.message});
+    }
+}
+
+// controller for getting recent chats, chat details, deleting chats etc. can be implemented similarly by interacting with the Chat model and using AI services for any additional processing if needed.
+
+const getChatHistory = async(req,res)=>{
+    try{
+        const chatHistory =await Chat.find({userId:req.user.id}).sort({createdAt:-1}).limit(5);
+        return res.status(200).json({success:true, chats:chatHistory});
+
+    }catch(error){
+        console.log(error);
+        res.status(500).json({success:false, message:error.message});
+    }
+}
 
 
 
@@ -180,4 +229,4 @@ const generateSummary = async (text) => {
 // orchestrating AI services : we use external api like tesseract.js, openai or groq to do the heavy lifting of understanding and generating responses based on the extracted content. We will send the extracted text and transcript as context to these APIs along with the user query to get relevant answers.
 
 
-module.exports = { uploadFile };
+module.exports = { uploadFile, getRecentUploads, getChatHistory };
