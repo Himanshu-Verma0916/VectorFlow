@@ -27,21 +27,37 @@ app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ limit: '10mb', extended: true }))
 app.use(cookieParser());
 app.use(helmet());
-app.use(cors({
-    origin: 'http://localhost:5173', // Adjust this to your frontend URL
-    credentials: true // Allow cookies to be sent with requests
-}));
+const allowedOrigins = [
+    "http://localhost:5173"
+];
+
+app.use(
+    cors({
+        origin(origin, callback) {
+            if (!origin) return callback(null, true);
+
+            if (allowedOrigins.includes(origin)) {
+                callback(null, true);
+            } else {
+                callback(new Error("Not allowed by CORS"));
+            }
+        },
+        credentials: true,
+    })
+);
 app.use(express.json());
 app.use(limiter);
+
+app.get('/', (req, res) => {
+    res.send('Welcome to the server');
+});
 
 // api endpoints
 app.use('/api/user', require('./routes/userRoutes'));
 app.use('/api/file', require('./routes/uploadRoutes'));
 app.use('/api/chat', require('./routes/chatRoutes'));
 
-app.get('/', (req, res) => {
-    res.send('Welcome to the server');
-});
+
 
 if (process.env.NODE_ENV !== 'production') {
     app.listen(PORT, (err) => {
