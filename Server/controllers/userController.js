@@ -11,10 +11,10 @@ const generateToken = (id) => {
 // cookie options
 const cookieOptions = {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-}
+    secure: true,          // Always true on Vercel (HTTPS)
+    sameSite: "none",      // <-- IMPORTANT
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+};
 
 // Register user
 
@@ -146,11 +146,8 @@ const updateProfile = async (req, res) => {
 // Logout user
 const logoutUser = async (req, res) => {
     try {
-        await res.clearCookie('token', {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict'
-        }).status(200).json({ success: true, message: "Logged out successfully" });
+        await res.clearCookie("token",{httpOnly: true, secure: true, sameSite:"none"}).status(200).json({success:true, message:"Logout successful"});
+
     } catch (error) {
         console.log(error);
         res.status(500).json({ success: false, message: error.message });
